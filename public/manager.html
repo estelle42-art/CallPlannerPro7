@@ -1,0 +1,44 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Manager</title><link rel="stylesheet" href="/style.css"/></head>
+<body><header><div class="brand">🧭 Espace manager</div><nav>
+<button onclick="location.href='/'">Accueil</button><button onclick="location.href='/planning.html'">Voir le planning</button><button onclick="location.href='/agent.html'">Espace collaborateur</button>
+</nav></header><div class="container">
+<div class="grid">
+  <div class="card"><h2>Statistiques du mois</h2>
+    <label>Mois : <input id="mois" type="month"/></label> <button onclick="maj()">Actualiser</button>
+    <div id="stats"></div>
+    <div class="progress" style="margin:8px 0"><span id="barTel" style="width:0%"></span></div>
+    <div class="progress" style="margin:8px 0"><span id="barChat" style="width:0%"></span></div>
+    <button onclick="generer()">Générer le planning du mois</button>
+  </div>
+  <div class="card"><h2>Alertes</h2><div id="alertes"></div></div>
+</div>
+<div class="card"><h2>Besoins téléphoniques par plage (Unité 1)</h2>
+  <div id="besoinsU1"></div>
+</div>
+<div class="card"><h2>Éditer noms/prénoms (Unité 1)</h2><div id="edit"></div><button onclick="enregistrer()">Enregistrer</button></div>
+<div class="card"><h2>Souhaits à traiter</h2><div id="pending"></div></div>
+<div class="card"><h2>Historique</h2><div id="audits"></div></div>
+</div>
+<script>
+function moisCourant(){const d=new Date();return d.toISOString().slice(0,7);} document.getElementById('mois').value=moisCourant();
+async function maj(){const m=document.getElementById('mois').value; const r=await fetch('/api/stats?mois='+m); const {stats}=await r.json();
+document.getElementById('stats').innerHTML=`<span class="pill">Agents : <b>${stats.agents_total}</b></span> <span class="pill">Alertes : <b>${stats.alertes}</b></span> <span class="pill">Couverture TEL : <b>${stats.couv_tel}%</b></span> <span class="pill">Couverture CHAT : <b>${stats.couv_chat}%</b></span>`;
+document.getElementById('barTel').style.width=stats.couv_tel+'%'; document.getElementById('barChat').style.width=stats.couv_chat+'%'; chargerBesoins(); chargerAlertes(); chargerSouhaits(); chargerAudits();}
+async function chargerBesoins(){const m=document.getElementById('mois').value; const r=await fetch('/api/besoins?mois='+m); const data=await r.json(); const u1=data.besoins[1]; const el=document.getElementById('besoinsU1');
+function row(code){const b=u1[code]; return `<tr><td>${code}</td><td><input id="tel_${code}" type="number" value="${b.tel}" style="width:70px"></td><td><input id="chat_${code}" type="number" value="${b.chat}" style="width:70px"></td><td><button onclick="save('${code}')">Sauver</button></td></tr>`;}
+el.innerHTML=`<table><thead><tr><th>Plage</th><th>Requis TEL</th><th>Requis CHAT</th><th></th></tr></thead><tbody>${['T1','T2','T3','T4','T5'].map(row).join('')}</tbody></table>`;}
+async function save(code){const m=document.getElementById('mois').value; const tel=parseInt(document.getElementById('tel_'+code).value); const chat=parseInt(document.getElementById('chat_'+code).value);
+await fetch('/api/besoins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mois:m,unite:1,code,tel,chat})}); alert('Besoins mis à jour.'); maj();}
+async function generer(){const m=document.getElementById('mois').value; const r=await fetch('/api/generer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mois:m})}); const d=await r.json(); if(d.ok){alert('Planning généré pour '+m); maj();}}
+async function chargerAlertes(){const r=await fetch('/api/alertes'); const {alertes}=await r.json(); const el=document.getElementById('alertes'); if(!alertes.length){el.innerHTML='<p class="small">Aucune alerte</p>'; return;} el.innerHTML='<ul>'+alertes.map(a=>`<li>${a.type} — ${a.message}</li>`).join('')+'</ul>';}
+async function chargerSouhaits(){const r=await fetch('/api/souhaits'); const {souhaits}=await r.json(); const el=document.getElementById('pending'); const pend=souhaits.filter(s=>s.statut==='en attente');
+if(!pend.length){el.innerHTML='<p class="small">Aucune demande en attente.</p>'; return;} el.innerHTML=pend.map(s=>`<div class="card"><b>${s.agent}</b> — ${s.depuis} → ${s.vers} <button onclick="traiter(${s.id},'approuver')">Approuver</button> <button onclick="traiter(${s.id},'refuser')">Refuser</button></div>`).join('');}
+async function traiter(id,action){await fetch('/api/souhaits/traiter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,action})}); chargerSouhaits(); chargerAudits();}
+async function chargerAudits(){const r=await fetch('/api/audits'); const {audits}=await r.json(); const el=document.getElementById('audits');
+el.innerHTML='<table><thead><tr><th>Qui</th><th>Action</th><th>Détails</th><th>Date</th></tr></thead><tbody>'+audits.map(a=>`<tr><td>${a.qui}</td><td>${a.action}</td><td class="small">${JSON.stringify(a.details)}</td><td>${new Date(a.date).toLocaleString()}</td></tr>`).join('')+'</tbody></table>';}
+async function chargerEdition(){const r=await fetch('/api/agents'); const {agents}=await r.json(); const list=agents.filter(a=>a.unite===1); const el=document.getElementById('edit');
+el.innerHTML='<table><thead><tr><th>ID</th><th>Prénom</th><th>Nom</th><th>Live chat</th><th>Éviter</th></tr></thead><tbody>'+list.map(a=>`<tr><td>${a.id}</td><td><input id="fn_${a.id}" value="${a.prenom}"/></td><td><input id="ln_${a.id}" value="${a.nom}"/></td><td><input type="checkbox" id="lc_${a.id}" ${a.live_chat?'checked':''}></td><td><input id="av_${a.id}" value="${(a.eviter||[]).join(',')}"/></td></tr>`).join('')+'</tbody></table>';}
+async function enregistrer(){const r=await fetch('/api/agents'); const {agents}=await r.json(); const list=agents.filter(a=>a.unite===1).map(a=>{const ev=(document.getElementById('av_'+a.id).value||'').split(',').map(s=>s.trim()).filter(Boolean); return {id:a.id,prenom:document.getElementById('fn_'+a.id).value,nom:document.getElementById('ln_'+a.id).value,live_chat:document.getElementById('lc_'+a.id).checked,eviter:ev};}); await fetch('/api/agents/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agents:list})}); alert('Agents mis à jour.');}
+chargerEdition(); maj();
+</script></body></html>

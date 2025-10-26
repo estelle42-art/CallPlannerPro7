@@ -1,0 +1,20 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Collaborateur</title><link rel="stylesheet" href="/style.css"/></head>
+<body><header><div class="brand">🙋 Espace collaborateur</div><nav>
+<button onclick="location.href='/'">Accueil</button><button onclick="location.href='/planning.html'">Voir le planning</button><button onclick="location.href='/manager.html'">Espace manager</button>
+</nav></header><div class="container">
+<div class="card"><h2>Souhait de changement de plage</h2>
+<div><label>Agent : <select id="agent"></select></label>
+<label>Depuis : <select id="depuis"><option>T1 (9h–11h)</option><option>T2 (10h30–12h30)</option><option>T3 (12h30–14h30)</option><option>T4 (14h–16h)</option><option>T5 (15h–17h)</option></select></label>
+<label>Vers : <select id="vers"><option>T1 (9h–11h)</option><option>T2 (10h30–12h30)</option><option>T3 (12h30–14h30)</option><option>T4 (14h–16h)</option><option>T5 (15h–17h)</option></select></label>
+<button onclick="envoyer()">Envoyer</button></div></div>
+<div class="card"><h2>Historique de mes souhaits</h2><div id="souhaits"></div></div>
+</div>
+<script>
+async function remplirAgents(){const r=await fetch('/api/agents'); const {agents}=await r.json(); const s=document.getElementById('agent'); s.innerHTML=''; agents.forEach(a=>{const o=document.createElement('option'); o.value=a.id; o.text=`${a.prenom} ${a.nom} (U${a.unite}${a.live_chat?' · Live':''})`; s.appendChild(o);});}
+async function envoyer(){const agentId=parseInt(document.getElementById('agent').value); const depuis=document.getElementById('depuis').value; const vers=document.getElementById('vers').value;
+const r=await fetch('/api/souhaits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agentId,depuis,vers})}); const d=await r.json(); if(d.ok){alert('Souhait envoyé.'); charger();}}
+async function charger(){const r=await fetch('/api/souhaits'); const {souhaits}=await r.json(); const el=document.getElementById('souhaits');
+el.innerHTML='<table><thead><tr><th>Agent</th><th>Depuis</th><th>Vers</th><th>Statut</th><th>Date</th></tr></thead><tbody>'+souhaits.map(s=>`<tr><td>${s.agent}</td><td>${s.depuis}</td><td>${s.vers}</td><td><span class="pill">${s.statut}</span></td><td>${new Date(s.date).toLocaleString()}</td></tr>`).join('')+'</tbody></table>';}
+remplirAgents(); charger();
+</script></body></html>
